@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="id"><head><meta charset="utf-8"><title>PNG ke Cross Stitch</title>
+<meta name="claude:search" content="Alat untuk mengubah gambar PNG menjadi desain cross stitch (kristik). Atur jumlah kotak dan warna, lalu unduh PNG atau SVG.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#eef3f4;--ink:#173a47;--card:#fff;--thread:#b3264a;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#10242c;--ink:#e6eff1;--card:#1a333d;--thread:#ff8aa6;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#10242c;--ink:#e6eff1;--card:#1a333d;--thread:#ff8aa6;color-scheme:dark}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:20px}
+h1{font:600 28px/1.2 Georgia,serif;margin:0 0 12px;border-bottom:3px dashed var(--thread);padding-bottom:10px}
+label{display:block;margin:12px 0}input[type=range]{width:100%;accent-color:var(--thread)}
+canvas{width:100%;height:auto;background:#f7f4ea;border:1px solid var(--ink)}
+button{font:inherit;padding:10px 16px;margin:8px 8px 0 0;background:var(--thread);color:var(--bg);border:0;border-radius:4px}
+#leg span{display:inline-flex;align-items:center;gap:6px;margin:6px 12px 0 0}
+#leg i{width:18px;height:18px;border:1px solid var(--ink)}
+</style></head><body><main>
+<h1>PNG ke cross stitch</h1>
+<label>Pilih gambar PNG<br><input type="file" id="f" accept="image/*"></label>
+<label>Lebar: <b id="wv"></b> kotak<input type="range" id="w" min="20" max="150" value="40"></label>
+<label>Warna benang: <b id="kv"></b><input type="range" id="k" min="2" max="16" value="6"></label>
+<label><input type="checkbox" id="a" checked> Tampilkan kain (matikan untuk latar transparan)</label>
+<canvas id="c"></canvas><div id="leg"></div>
+<div id="dl" hidden><button id="p">Unduh PNG</button><button id="s">Unduh SVG</button></div>
+<p id="m" role="status"></p>
+</main><script>
+const $=id=>document.getElementById(id),c=$('c'),x=c.getContext('2d');
+let img,svg='';
+// contoh awal: gambar hati
+const d=document.createElement('canvas');d.width=d.height=200;
+const g=d.getContext('2d');g.fillStyle='#c62d54';g.beginPath();g.moveTo(100,180);
+g.bezierCurveTo(-40,90,30,-10,100,55);g.bezierCurveTo(170,-10,240,90,100,180);g.fill();
+g.fillStyle='#f49ab0';g.beginPath();g.arc(62,65,18,0,7);g.fill();img=d;
+const dist=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2+(a[2]-b[2])**2;
+const near=(p,cs)=>cs.reduce((best,col,i)=>dist(p,col)<dist(p,cs[best])?i:best,0);
+const hex=v=>'#'+v.map(n=>Math.round(n).toString(16).padStart(2,'0')).join('');
+function palette(px,k){ // k-means
+ let cs=[px[0]];
+ while(cs.length<k){let far=px[0],m=0;for(const p of px){const v=Math.min(...cs.map(q=>dist(p,q)));if(v>m){m=v;far=p}}if(!m)break;cs.push(far)}
+ for(let t=0;t<8;t++){const s=cs.map(()=>[0,0,0,0]);for(const p of px){const q=s[near(p,cs)];q[0]+=p[0];q[1]+=p[1];q[2]+=p[2];q[3]++}
+  cs=s.map((q,i)=>q[3]?[q[0]/q[3],q[1]/q[3],q[2]/q[3]]:cs[i])}
+ return cs;
+}
+function draw(){
+ const W=+$('w').value,H=Math.max(1,Math.round(W*img.height/img.width)),K=+$('k').value;
+ $('wv').textContent=W;$('kv').textContent=K;
+ if(H>400){$('m').textContent='Gambar terlalu tinggi. Potong dulu, lalu pilih lagi.';return}
+ const t=document.createElement('canvas');t.width=W;t.height=H;
+ const tx=t.getContext('2d');tx.drawImage(img,0,0,W,H);
+ const data=tx.getImageData(0,0,W,H).data,cells=[];
+ for(let i=0;i<data.length;i+=4)if(data[i+3]>127)cells.push({x:i/4%W,y:Math.floor(i/4/W),p:[data[i],data[i+1],data[i+2]]});
+ const S=Math.min(Math.ceil(2100/Math.min(W,H)),Math.floor(6000/Math.max(W,H)));
+ c.width=W*S;c.height=H*S;
+ const fabric=$('a').checked;
+ let bg='',body='';
+ if(fabric){x.fillStyle='#f7f4ea';x.fillRect(0,0,c.width,c.height);x.fillStyle='#d8d2c0';
+  for(let i=0;i<W;i++)for(let j=0;j<H;j++)x.fillRect((i+.45)*S,(j+.45)*S,S*.1,S*.1);
+  bg=`<rect width="${W*10}" height="${H*10}" fill="#f7f4ea"/>`}
+ const cs=cells.length?palette(cells.map(q=>q.p),K):[],n=cs.map(()=>0),paths=cs.map(()=>'');
+ x.lineCap='round';x.lineWidth=S*.28;
+ for(const q of cells){const i=near(q.p,cs);n[i]++;
+  x.strokeStyle=hex(cs[i]);x.beginPath();
+  x.moveTo((q.x+.15)*S,(q.y+.15)*S);x.lineTo((q.x+.85)*S,(q.y+.85)*S);
+  x.moveTo((q.x+.85)*S,(q.y+.15)*S);x.lineTo((q.x+.15)*S,(q.y+.85)*S);x.stroke();
+  paths[i]+=`M${q.x*10+1.5} ${q.y*10+1.5}l7 7m0 -7l-7 7`}
+ cs.forEach((v,i)=>{if(n[i])body+=`<path d="${paths[i]}" stroke="${hex(v)}" stroke-width="2.8" stroke-linecap="round" fill="none"/>`});
+ svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${c.width}" height="${c.height}" viewBox="0 0 ${W*10} ${H*10}">${bg}${body}</svg>`;
+ $('leg').innerHTML=cs.map((v,i)=>n[i]?`<span><i style="background:${hex(v)}"></i>${hex(v)}, ${n[i]} silang</span>`:'').join('');
+}
+$('f').onchange=e=>{const f=e.target.files[0];if(!f)return;const im=new Image();
+ im.onload=()=>{img=im;$('m').textContent='';draw()};
+ im.onerror=()=>$('m').textContent='Gambar tidak bisa dibaca. Coba file PNG lain.';
+ im.src=URL.createObjectURL(f)};
+['w','k','a'].forEach(i=>$(i).oninput=draw);
+draw();
+(async()=>{const dl=window.claude?await claude.use('downloads'):null;
+ const save=async(filename,data)=>{try{
+  if(dl)await dl.save({filename,data});
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(data);a.download=filename;a.click()}
+ }catch(e){$('m').textContent='File belum tersimpan. Coba tekan lagi.'}};
+ $('p').onclick=()=>c.toBlob(b=>save('cross-stitch.png',b));
+ $('s').onclick=()=>save('cross-stitch.svg',new Blob([svg],{type:'image/svg+xml'}));
+ $('dl').hidden=false})();
+</script></body></html>
